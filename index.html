@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>Send to Lyn</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff6eb;color:#47202b;font:16px/1.4 system-ui}main{width:min(440px,94%);margin:4vh auto;padding:18px}
+header{display:flex;align-items:center;justify-content:space-between;color:#9b374c;letter-spacing:3px;font:bold 11px system-ui}
+h1{font:normal 44px Georgia;margin:16px 0}em{color:#bc354b}
+figure{margin:0;background:white;padding:10px;box-shadow:0 5px 18px #70202a18;transform:rotate(-1deg)}
+section{position:relative;background:#f9e4df}canvas{display:block;width:100%;height:auto}span{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#843c49}span b{font:50px Georgia}
+figcaption{text-align:center;font:italic 16px Georgia;padding:11px 0 3px}
+label,button,input{font:inherit;display:block;width:100%;padding:12px;border-radius:12px;border:1px solid #d8b4af;background:white;color:inherit;margin-top:10px}
+label,button{text-align:center;cursor:pointer;font-weight:600}label{margin-top:22px;position:relative}label:focus-within{outline:2px solid}label input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer;height:100%}
+button{background:#a52b47;color:white;border:none}button:disabled{opacity:.52;cursor:default}small{display:block;margin-top:14px;color:#764851}progress{width:100%;accent-color:#a52b47}p{font-size:15px} [hidden]{display:none}
+</style>
+<main><header>LOVEBOX <strong>01 &nbsp; / &nbsp; ♥</strong></header>
+<h1>Send to <em>Lyn</em></h1>
+<figure><section><canvas width="320" height="240"></canvas><span><b>♡</b>Your photo will appear here</span></section><figcaption>From my phone to your mailbox</figcaption></figure>
+<form><label>Choose a photo<input type="file" accept="image/*" required></label>
+<small>Sender sign-in · Only send photos safe for a public link.</small>
+<input type="email" placeholder="Email" aria-label="Email" autocomplete="username" required>
+<input type="password" placeholder="Mailbox password" aria-label="Mailbox password" autocomplete="current-password" required>
+<button disabled>Send Photo ♥</button><progress hidden max="100" aria-label="Upload"></progress><p role="status"></p></form></main>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), canvas=$('canvas'),ctx=canvas.getContext('2d'),form=$('form'),
+[file,email,password]=form.querySelectorAll('input'),button=$('button'),bar=$('progress'),say=s=>$('p').textContent=s;
+const base='https://wfdohsutwuykrbrcozgf.supabase.co',apikey='sb_publishable_49Ja5IU4ltcTa1a2FKbqMg_TaoNo-7d';
+let bytes;
+file.onchange=async()=>{
+ bytes=null;button.disabled=true;bar.hidden=true;ctx.clearRect(0,0,320,240);$('span').hidden=false;
+ const f=file.files[0];if(!f)return;
+ file.disabled=true;const url=URL.createObjectURL(f);
+ try{
+  say('Preparing preview…');const img=new Image();img.src=url;await img.decode();
+  const w=img.naturalWidth,h=img.naturalHeight,k=Math.max(320/w,240/h);
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,320,240);ctx.imageSmoothingQuality='high';
+  ctx.drawImage(img,(w-320/k)/2,(h-240/k)/2,320/k,240/k,0,0,320,240);
+  const image=ctx.getImageData(0,0,320,240),d=image.data,out=new Uint8Array(153600);
+  for(let i=0,j=0;i<d.length;i+=4){
+   const r=d[i]>>3,g=d[i+1]>>2,b=d[i+2]>>3,v=(r<<11)|(g<<5)|b;
+   out[j++]=v>>8;out[j++]=v&255;
+   d[i]=r*255/31;d[i+1]=g*255/63;d[i+2]=b*255/31;
+  }
+  ctx.putImageData(image,0,0);bytes=out;$('span').hidden=true;button.disabled=false;say('Ready · 320 × 240');
+ }catch{say('Unable to open this photo. Try a JPEG or PNG.')}finally{URL.revokeObjectURL(url);file.disabled=false}
+};
+form.onsubmit=async e=>{
+ e.preventDefault();if(!bytes||button.disabled)return;
+ button.disabled=file.disabled=true;bar.hidden=false;bar.value=0;say('Signing in…');
+ try{
+  const response=await fetch(base+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey,'Content-Type':'application/json'},body:JSON.stringify({email:email.value.trim(),password:password.value}),signal:AbortSignal.timeout(30000)});
+  if(!response.ok)throw Error(response.status===429?'Too many attempts. Try again later.':'Sign-in failed. Check your mailbox email and password.');
+  const {access_token}=await response.json();if(!access_token)throw Error('Sign-in failed.');
+  say('Uploading…');
+  await new Promise((resolve,reject)=>{
+   const x=new XMLHttpRequest();x.open('POST',base+'/functions/v1/mailbox-upload');x.timeout=45000;
+   x.setRequestHeader('Authorization','Bearer '+access_token);x.setRequestHeader('apikey',apikey);x.setRequestHeader('Content-Type','application/octet-stream');
+   x.upload.onprogress=e=>{if(e.lengthComputable)bar.value=100*e.loaded/e.total};
+   x.onload=()=>x.status===200?resolve():reject(Error('Upload failed ('+x.status+'). Check sender access and storage.'));
+   x.onerror=x.ontimeout=()=>reject(Error('Connection interrupted. Check the mailbox before retrying.'));x.send(bytes)
+  });
+  bar.value=100;say('Saved to Lyn’s mailbox ♥ Waiting for the display to check in.');
+ }catch(err){bar.hidden=true;say(err instanceof TypeError?'Check your connection and try again.':err.message)}
+ finally{password.value='';button.disabled=file.disabled=false}
+};
+</script></html>
